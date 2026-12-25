@@ -1,7 +1,0 @@
-[build]
-builder = "DOCKERFILE"
-dockerfilePath = "Dockerfile"
-
-[deploy]
-startCommand = "sh -ec 'python -m db.init && python -m db.seed && python -m db.validate && python -m scripts.portfolio_case'"
-restartPolicyType = "NEVER"
