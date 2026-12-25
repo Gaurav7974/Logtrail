@@ -14,7 +14,9 @@ def main() -> None:
         WHERE p.id=50001 AND r.id=50001 AND p.idempotency_key='case-001'
         AND p.status='SUCCESS' AND r.status='CONFIRMED'"""
     ):
-        raise SystemExit("Missing portfolio case. Follow DEPLOYMENT.md before serving.")
+        raise SystemExit(
+            "Missing portfolio case. Run the initialization job in railway-init.toml first."
+        )
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",

@@ -38,11 +38,11 @@ docker compose exec app python -m db.validate
 
 Open the [console](http://127.0.0.1:8022), [API docs](http://127.0.0.1:8022/docs) or [health check](http://127.0.0.1:8022/health). On later starts use `docker compose up -d --wait`. Run `docker compose exec app python -m pytest -q` against the isolated test database.
 
-The local lab allows writes and shows its own logs. The [Railway portfolio configuration](DEPLOYMENT.md) uses a dedicated database and the recorded case. It rejects writes and keeps live visitor logs out of the UI. Neither mode provides user accounts or built-in public rate limiting.
+The local lab allows writes and shows its own logs. The [Railway portfolio configuration](railway.toml) uses a dedicated database and the recorded case. It rejects writes and keeps live visitor logs out of the UI. Neither mode provides user accounts or built-in public rate limiting.
 
 ## Documentation
 
-[Setup](SETUP.md) · [Console guide](docs/workstation.md) · [Architecture](docs/CODEBASE_MAP.md) · [API checks](docs/api-testing.md) · [Postman](postman/README.md) · [Logging](docs/logging.md) · [Verification](docs/verification.md)
+[API checks](docs/api-testing.md) · [Postman](postman/README.md) · [Logging](docs/logging.md)
 
 All records and payment activity are synthetic. This is an AI-assisted portfolio project. The investigation documents a local simulation, with no real customers or payment provider involved.
 
