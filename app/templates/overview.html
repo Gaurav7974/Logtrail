@@ -1,0 +1,91 @@
+{% set period = 'start=' ~ start ~ '&end=' ~ end ~ '&status=active' %}
+<div class="panel stats">
+  {% for key, name, value, unit, link in [
+    ('arrivals', 'Arrivals', "{:,}".format(total), 'Confirmed stays', '/reservations?' ~ period),
+    ('departures', 'Departures', "{:,}".format(departures), 'Scheduled check-outs', '/reservations?period=departure&' ~ period),
+    ('paid', 'Payment success', ((rate|string) ~ '%') if rate != none else '—', attempts|string ~ ' attempts', '/payments?days=' ~ days if diagnostics_enabled else ''),
+    ('net', 'Net revenue', '₹' ~ '{:,.0f}'.format(net), 'After refunds', '#daily')
+  ] %}
+  <article class="metric {{ key }}">
+    <div>{{ name }}</div>
+    <strong>{{ value }}</strong>
+    <small>{{ unit }}</small>
+    {% if key == 'paid' and rate != none %}
+    <div class="rate" style="--success:{{ rate }}%" aria-hidden="true"></div>
+    {% else %}
+    <svg class="spark" data-series="{{ key }}" viewBox="0 0 100 38" aria-hidden="true"></svg>
+    {% endif %}
+    {% if link %}<a href="{{ link }}" aria-label="Explore {{ name }}"></a>{% endif %}
+  </article>
+  {% endfor %}
+</div>
+<div class="split">
+  <section class="panel chart">
+    <div class="bar">
+      <h2>Stay activity</h2>
+      <div class="legend"><span>Booked rooms</span><span>Departures</span></div>
+    </div>
+    <div class="plot">
+      <svg id="trend" aria-label="Booked rooms and departures by day"></svg>
+      <div id="tooltip" hidden></div>
+    </div>
+    <div class="chartfoot">
+      {{ start.strftime('%d %b') }} – {{ end.strftime('%d %b %Y') }} · IST
+      <button class="text" id="showdata">View daily data {{ icon('next') }}</button>
+    </div>
+    <script id="series" type="application/json">{{ series|tojson }}</script>
+    <dialog id="daily">
+      <div class="bar">
+        <h2>Daily activity</h2>
+        <button data-close class="quiet" aria-label="Close">{{ icon('close') }}</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <tr><th>Date</th><th>Booked rooms</th><th>Departures</th><th>Net revenue</th></tr>
+          {% for x in series %}
+          <tr>
+            <td>{{ x.label }}</td>
+            {% for field in ['occupied', 'departures'] %}
+            <td><a href="/reservations?status=active&period={{ 'occupied' if field == 'occupied' else 'departure' }}&start={{ x.day }}&end={{ x.day }}">{{ x[field] }}</a></td>
+            {% endfor %}
+            <td><a href="/reports/daily-revenue?date={{ x.day }}">{{ money(x.net) }}</a></td>
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+    </dialog>
+  </section>
+  <section class="panel mix">
+    <h2>Length of stay</h2>
+    <div class="donut" data-values="{{ lengths|tojson }}">
+      <div><strong>{{ "{:,}".format(total) }}</strong><small>Arrivals</small></div>
+    </div>
+    {% for n in lengths %}
+    {% if loop.index < 4 or n %}
+    <a href="/reservations?{{ period }}&nights={{ loop.index }}"><i></i>{{ loop.index }}{{ '+' if loop.index == 4 }} night{{ 's' if loop.index > 1 }}<b>{{ n }}</b><small>{{ '%.1f'|format(n*100/total if total else 0) }}%</small></a>
+    {% endif %}
+    {% endfor %}
+  </section>
+</div>
+{% if pulse %}
+<section class="panel pulse">
+  <a href="/activity">{{ icon('activity') }} API activity {{ icon('next') }}</a>
+  <small>{{ pulse.count }} {{ 'recorded sample requests' if portfolio else 'requests in log window' }}</small>
+  <a href="/activity?code=4"><b>{{ pulse.client }}</b> 4xx</a>
+  <a href="/activity?code=5"><b>{{ pulse.server }}</b> 5xx</a>
+  <span>P95 <b>{{ pulse.p95 }} ms</b></span>
+  <a href="/traces?rid={{ pulse.last.request_id|urlencode }}{% if pulse.last.occurrence %}&run={{ pulse.last.occurrence }}{% endif %}">Last trace {{ icon('next') }}</a>
+</section>
+{% endif %}
+<section class="panel" id="desk">
+  <div class="bar">
+    <h2>Front desk</h2>
+    <div class="tabs queue">
+      {% for key, label in [('recent', 'Recent'), ('arrivals', 'Arriving today'), ('departures', 'Leaving today'), ('pending', 'Pending')] %}
+      <a href="?days={{ days }}&queue={{ key }}#desk" {% if queue == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+    <a href="/reservations?{{ filters }}">View all {{ icon('next') }}</a>
+  </div>
+  {{ bookings() }}
+</section>

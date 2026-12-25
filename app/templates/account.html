@@ -1,0 +1,20 @@
+{% set paid = selected.payments|selectattr('status','equalto','SUCCESS')|sum(attribute='amount') %}
+{% set returned = selected.refunds|selectattr('status','equalto','SUCCESS')|sum(attribute='amount') %}
+<section class="panel account">
+  <div class="bar">
+    <div><small>Reservation #{{selected.id}}</small>
+      <h2><a href="/reservations/{{selected.id}}">{{selected.booking_ref}} {{icon('next')}}</a> {{badge(selected.status)}}</h2>
+    </div>
+    <div><b>{{selected.first_name}} {{selected.last_name}}</b><p>Room {{selected.room_number}} · {{selected.room_type}}</p></div>
+    <div><b>{{selected.check_in.strftime('%d %b %Y')}} → {{selected.check_out.strftime('%d %b %Y')}}</b><p>{{(selected.check_out-selected.check_in).days}} night{{"s" if (selected.check_out-selected.check_in).days!=1}}</p></div>
+    <a href="/traces?booking={{selected.id}}">Booking traces {{icon('next')}}</a>
+  </div>
+  <div class="facts">
+    <div>Booked total<strong>{{money(selected.total_amount)}}</strong></div>
+    <div>Collected<strong>{{money(paid)}}</strong></div>
+    <div>Refunded<strong>{{money(returned)}}</strong></div>
+    <div>Net collected<strong>{{money(paid-returned)}}</strong></div>
+    {{pin('Booking '~selected.booking_ref~' · collected INR '~paid~' · refunded INR '~returned~' · net INR '~(paid-returned))}}
+  </div>
+  <div class="account-footer">All attempts for this booking · Totals include successful settlements only</div>
+</section>

@@ -1,0 +1,39 @@
+name: harbor-p2
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: harbor
+      MYSQL_USER: desk
+      MYSQL_PASSWORD: ${DB_PASSWORD:?run python scripts/setup.py}
+      MYSQL_ROOT_PASSWORD: ${ROOT_PASSWORD:?run python scripts/setup.py}
+    ports: ["127.0.0.1:3322:3306"]
+    volumes:
+      - inventory:/var/lib/mysql
+      - ./db/bootstrap.sql:/docker-entrypoint-initdb.d/desk.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin","ping","-h","127.0.0.1","--silent"]
+      interval: 3s
+      retries: 40
+  app:
+    build: .
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports: ["127.0.0.1:8022:8000"]
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_PASSWORD: ${DB_PASSWORD:?missing password}
+      LOG_TARGET: ${LOG_TARGET:-stdout}
+      GATEWAY_MODE: ${GATEWAY_MODE:-success}
+      GATEWAY_DELAY_MS: ${GATEWAY_DELAY_MS:-0}
+      APP_MODE: ${APP_MODE:-lab}
+    volumes: ["./logs:/srv/logs"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 15
+volumes:
+  inventory:
+

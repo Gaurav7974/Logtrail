@@ -1,0 +1,152 @@
+{% if ambiguous %}
+<section class="panel pad">
+  <h2>Multiple requests share this ID</h2>
+  <p>Choose one timestamp below to inspect its events separately.</p>
+</section>
+{% endif %}
+{% if rid and not ambiguous %}
+<section class="panel">
+  <div class="bar">
+    <h2>Request <code>{{ rid }}</code></h2>
+    <a href="/traces">All traces</a>
+  </div>
+  {% if details %}
+  <div class="filters">
+    <a href="/logs?q={{ rid|urlencode }}&run={{ details[0].occurrence }}">View log lines {{ icon('next') }}</a>
+    <button class="secondary" data-copy="{{ rid }}">{{ icon('copy') }} Copy ID</button>
+    {{ pin('Request ' ~ rid ~ ' · ' ~ details[0].ts ~ ' · event window L' ~ details[0].line ~ '–' ~ details[-1].line) }}
+  </div>
+  {% endif %}
+  {% if details and details[-1].event == 'request_end' %}
+  {% set last = details[-1] %}
+  <div class="facts">
+    <div>Endpoint<strong><code>{{ last.method }} {{ last.path }}</code></strong></div>
+    <div>Response<strong>{{ last.http_status }} {{ last.error_code }}</strong></div>
+    <div>Duration<strong>{{ last.duration_ms }} ms</strong></div>
+    <div>Events<strong>{{ details|length }}</strong></div>
+  </div>
+  {% endif %}
+  <div class="timeline">
+    {% for r in details %}
+    <div>
+      <time>{{ r.ts }} · L{{ r.line }}</time><b>+{{ r.elapsed }} ms</b> <code>{{ r.event }}</code> {{ r.method }} {{ r.path }} {{ r.http_status }} {{ r.message }} {{ r.error_code }}
+      {% if r.reservation_id %}<a href="/reservations/{{ r.reservation_id }}">Booking #{{ r.reservation_id }}</a>{% endif %}
+      {% if r.payment_id %}<a href="/payments/{{ r.payment_id }}">Payment #{{ r.payment_id }}</a>{% endif %}
+      {{ pin('L' ~ r.line ~ ' · ' ~ r.ts ~ ' · ' ~ rid ~ ' · ' ~ r.event ~ ' · ' ~ r.message) }}
+    </div>
+    {% else %}
+    <p>No matching events in the current file window.</p>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+{% if active == 'activity' %}
+<div class="facts panel">
+  <div>Requests in selection<strong>{{ count }}</strong></div>
+  <div>HTTP errors<strong>{{ failures }} · {{ '%.1f'|format(failures*100/count) ~ '%' if count else '—' }}</strong></div>
+  <div>95th percentile<strong>{{ p95|string ~ ' ms' if p95 != none else '—' }}</strong></div>
+  <div>Mean latency<strong>{{ avg|string ~ ' ms' if avg != none else '—' }}</strong></div>
+</div>
+{% endif %}
+{% if endpoints %}
+<section class="panel">
+  <details class="endpoints">
+    <summary>Endpoint breakdown · {{ endpoints|length }} routes</summary>
+    <div class="scroll">
+      <table>
+        <tr><th>Route</th><th>Calls</th><th>HTTP errors</th><th>Slowest response</th><th>Evidence</th></tr>
+        {% for group in endpoints %}
+        {% set call = group.slowest %}
+        <tr data-go="/traces?rid={{ call.request_id|urlencode }}&run={{ call.occurrence }}">
+          <td><code>{{ call.method }} {{ call.path }}</code></td>
+          <td>{{ group.count }}</td>
+          <td>{{ group.errors }}</td>
+          <td>{{ group.slowest.duration_ms }} ms</td>
+          <td><a href="/traces?rid={{ call.request_id|urlencode }}&run={{ call.occurrence }}">Slowest trace {{ icon('next') }}</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </details>
+</section>
+{% endif %}
+<section class="panel">
+  <form class="filters">
+    {% if run %}
+    <input type="hidden" name="run" value="{{ run }}">
+    <small>Single request · <a href="/logs">Show all logs</a></small>
+    {% endif %}
+    <input type="search" name="q" aria-label="Search events" placeholder="Request ID, event or endpoint" value="{{ q }}">
+    {% if active == 'logs' %}
+    <select name="level" aria-label="Severity">{{ options([('', 'All levels'), ('INFO', 'Info'), ('WARNING', 'Warning'), ('ERROR', 'Error')], level) }}</select>
+    <select name="event" aria-label="Event">
+      <option value="">All events</option>
+      {% for e in types %}
+      <option {% if e == event %}selected{% endif %}>{{ e }}</option>
+      {% endfor %}
+    </select>
+    {% else %}
+    <select name="method" aria-label="Method">{{ options([('', 'All methods'), ('GET', 'GET'), ('POST', 'POST')], method) }}</select>
+    <select name="order" aria-label="Sort requests">{{ options([('', 'Newest first'), ('slow', 'Slowest first')], order) }}</select>
+    <select name="code" aria-label="Response">{{ options([('', 'All responses'), ('2', '2xx'), ('3', '3xx'), ('4', '4xx'), ('5', '5xx')], code) }}</select>
+    {% if booking or payment_id %}
+    <input type="hidden" name="{{ 'booking' if booking else 'payment' }}" value="{{ booking or payment_id }}">
+    {{ 'Booking' if booking else 'Payment' }} #{{ booking or payment_id }}
+    {% endif %}
+    {% endif %}
+    {% if active != 'activity' %}
+    <label class="check"><input type="checkbox" name="probes" value="true" {% if probes %}checked{% endif %}> Include health checks</label>
+    <label class="check"><input type="checkbox" name="views" value="true" {% if views %}checked{% endif %}> Include page views</label>
+    {% endif %}
+    <details class="timefilter" {% if since or until %}open{% endif %}>
+      <summary>UTC window</summary>
+      <div class="actions">
+        <label>From<input type="datetime-local" name="since" value="{{ since }}"></label>
+        <label>Through<input type="datetime-local" name="until" value="{{ until }}"></label>
+      </div>
+    </details>
+    <button>{{ icon('filter') }} Apply</button>
+    <a href="/{{ active }}">Clear</a>
+  </form>
+  <div class="bar"><b>{{ count }} matches</b><small>{{ note }}</small></div>
+  <div class="scroll">
+    <table>
+      <tr>
+        <th>Timestamp · UTC</th>
+        {% if active == 'logs' %}
+        <th>Level</th>
+        <th>Event</th>
+        <th>Message</th>
+        {% else %}
+        <th>Method</th>
+        <th>Endpoint</th>
+        <th>Status</th>
+        <th>Duration</th>
+        {% endif %}
+        <th>Request ID</th>
+        <th>Save</th>
+      </tr>
+      {% for r in records %}
+      <tr data-go="/traces?rid={{ r.request_id|urlencode }}&run={{ r.occurrence }}">
+        <td class="event-time"><code>{{ r.timestamp.strftime('%d %b %H:%M:%S.%f')[:-3] }}</code><small> L{{ r.line }}</small></td>
+        {% if active == 'logs' %}
+        <td>{{ badge(r.level) }}</td>
+        <td><code>{{ r.event }}</code></td>
+        <td class="wrap">{{ r.message }} {{ r.error_code }} {{ r.path }} {% if r.reservation_id %}<a href="/reservations/{{ r.reservation_id }}">Booking #{{ r.reservation_id }}</a>{% endif %} {% if r.payment_id %}<a href="/payments/{{ r.payment_id }}">Payment #{{ r.payment_id }}</a>{% endif %}</td>
+        {% else %}
+        <td><b>{{ r.method }}</b></td>
+        <td class="endpoint-cell"><code>{{ r.path }}</code></td>
+        <td class="response-cell"><span class="badge {{ 'ERROR' if r.http_status >= 400 else 'SUCCESS' }}">{{ r.http_status }}</span> <small>{{ r.error_code }}</small></td>
+        <td>{{ r.duration_ms }} ms</td>
+        {% endif %}
+        <td><a class="clip" href="/traces?rid={{ r.request_id|urlencode }}&run={{ r.occurrence }}" title="{{ r.request_id }}">{{ r.request_id[:9] ~ '…' ~ r.request_id[-7:] if r.request_id|length > 18 else r.request_id }}</a></td>
+        <td>{{ pin('L' ~ r.line ~ ' · ' ~ r.ts ~ ' · ' ~ r.request_id ~ ' · ' ~ r.event ~ ' · ' ~ r.message ~ ' ' ~ r.path ~ ' ' ~ r.http_status ~ ' ' ~ r.error_code ~ ' ' ~ (r.duration_ms|string ~ ' ms' if r.duration_ms is defined else '')) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty">No matching events in the file window. Seed records have no HTTP history. Check the filters or create a new lab request.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {{ pager() }}
+</section>
+{% endif %}

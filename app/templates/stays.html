@@ -1,0 +1,153 @@
+{% if result is defined or records is defined %}
+<section class="panel">
+  <form class="filters inventory">
+    <input type="search" name="q" aria-label="Search bookings" placeholder="Name, phone, room or reference" value="{{ q }}">
+    <select name="status" aria-label="Booking status">
+      {{ options([('', 'All statuses'), ('active', 'Confirmed stays'), ('PENDING', 'Pending'), ('CONFIRMED', 'Confirmed'), ('CHECKED_IN', 'Checked in'), ('CHECKED_OUT', 'Checked out'), ('CANCELLED', 'Cancelled')], status) }}
+    </select>
+    <select name="nights" aria-label="Length of stay">
+      {{ options([('', 'Any length'), (1, '1 night'), (2, '2 nights'), (3, '3 nights'), (4, '4+ nights')], nights) }}
+    </select>
+    <select name="period" aria-label="Date field">
+      {{ options([('arrival', 'Arrival'), ('departure', 'Departure'), ('occupied', 'Occupied')], period) }}
+    </select>
+    <label>From<input name="start" type="date" value="{{ start }}"></label>
+    <label>To<input name="end" type="date" value="{{ end }}"></label>
+    <button>{{ icon('filter') }} Apply</button>
+    <a href="/reservations">Clear</a>
+  </form>
+  {{ bookings() }}
+  {{ pager() }}
+</section>
+{% elif rooms is defined %}
+<section class="panel pad">
+  <h2>Stay dates</h2>
+  <form class="filters">
+    <label>Arrival<input type="date" name="check_in" value="{{ start }}" required></label>
+    <label>Departure<input type="date" name="check_out" value="{{ end }}" required></label>
+    <button class="secondary">Check availability</button>
+  </form>
+</section>
+{% if rooms and not demo %}
+<form id="booking" class="panel pad" method="post" action="/reservations/new">
+  <h2>Guest and room</h2>
+  <div id="dates-warning" class="warning" role="alert" hidden>Dates changed. Check availability again before creating a booking.</div>
+  <p>Use synthetic contact details. Room totals include 12% tax for {{ (end - start).days }} nights.</p>
+  <input type="hidden" name="check_in" value="{{ start }}">
+  <input type="hidden" name="check_out" value="{{ end }}">
+  <div class="fields">
+    {% for name in ['first_name', 'last_name', 'email', 'phone'] %}
+      <label>{{ name|replace('_', ' ')|capitalize }}
+        <input type="{{ 'email' if name == 'email' else 'text' }}" required name="{{ name }}" maxlength="{{ 200 if name == 'email' else 25 if name == 'phone' else 80 }}" {% if name == 'phone' %}pattern="[+0-9 \(\)\-]{5,25}" title="Enter a 5 to 25 character synthetic phone number"{% endif %}>
+      </label>
+    {% endfor %}
+    <label>Available rooms ({{ rooms|length }})
+      <select name="room_id">
+        {% for r in rooms %}
+          <option value="{{ r.id }}">{{ r.room_number }} · {{ r.room_type }} · {{ money(r.total_amount) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button>Create booking</button>
+  </div>
+</form>
+{% elif not rooms %}
+<p>No rooms available on those dates.</p>
+{% endif %}
+{% elif b %}
+{% if action_id and not demo %}
+<section class="panel pulse">
+  <b>Action request</b>
+  <code>{{ action_id }}</code>
+  <a href="/traces?rid={{ action_id|urlencode }}">Open trace {{ icon('next') }}</a>
+  <button class="quiet mini" data-copy="{{ action_id }}" aria-label="Copy action ID">{{ icon('copy') }}</button>
+</section>
+{% endif %}
+<section class="panel">
+  <div class="bar">
+    <h2>{{ b.first_name }} {{ b.last_name }}</h2>
+    {{ badge(b.status) }}
+  </div>
+  <div class="facts">
+    <div>Room<strong>{{ b.room_number }} · {{ b.room_type }}</strong></div>
+    <div>Check-in<strong>{{ b.check_in }}</strong></div>
+    <div>Check-out<strong>{{ b.check_out }}</strong></div>
+    <div>Total including tax<strong>{{ money(b.total_amount) }}</strong></div>
+  </div>
+  {% if diagnostics_enabled %}
+  <div class="filters">
+    {% if not demo %}
+    {% for action, label, allowed in [
+      ('pay', 'Pay in full', b.status == 'PENDING' and not waiting),
+      ('verify', 'Verify payment', waiting),
+      ('check-in', 'Check in', b.status == 'CONFIRMED'),
+      ('check-out', 'Check out', b.status == 'CHECKED_IN'),
+      ('cancel', 'Cancel booking', b.status in ['PENDING', 'CONFIRMED'] and not waiting)
+    ] %}
+    {% if allowed %}
+    <form method="post" action="/reservations/{{ b.id }}/{{ action }}">
+      <input name="key" type="hidden" value="{{ key }}">
+      <button class="{{ action }}" {% if action != 'verify' %}data-review="{{ b.booking_ref }} · Room {{ b.room_number }} · {{ b.check_in }} to {{ b.check_out }}. {% if action == 'cancel' %}Estimated refund {{ money(estimate) }}. The final amount uses the cancellation time. This cannot be undone.{% elif action == 'pay' %}Charge {{ money(b.total_amount) }} using the simulated gateway.{% else %}This will change the booking status.{% endif %}"{% endif %}>{{ label }}</button>
+    </form>
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+    <a href="/payments?rid={{ b.id }}">Payment history {{ icon('next') }}</a>
+    <a href="/traces?booking={{ b.id }}">Request history {{ icon('next') }}</a>
+    {{ pin('Booking ' ~ b.booking_ref ~ ' · #' ~ b.id ~ ' · ' ~ b.status ~ ' · INR ' ~ b.total_amount ~ ' · updated ' ~ b.updated_at ~ ' UTC') }}
+  </div>
+  {% endif %}
+</section>
+<section class="panel">
+  <div class="bar">
+    <h2>Booking events</h2>
+    <small>UTC · Last booking update {{ b.updated_at }}</small>
+  </div>
+  <div class="timeline">
+    <div><time>{{ b.created_at }}</time><b>Booking created</b> #{{ b.id }}</div>
+    {% for p in b.payments %}
+    <div><time>{{ p.created_at }}</time>{% if diagnostics_enabled %}<a href="/payments/{{ p.id }}">Payment #{{ p.id }}</a>{% else %}Payment #{{ p.id }}{% endif %} {{ money(p.amount) }} {{ badge(p.status) }}</div>
+    {% endfor %}
+    {% if b.cancelled_at %}<div><time>{{ b.cancelled_at }}</time><b>Booking cancelled</b></div>{% endif %}
+    {% for r in b.refunds %}
+    <div><time>{{ r.created_at }}</time><b>Refund #{{ r.id }}</b> {{ money(r.amount) }} {{ badge(r.status) }}</div>
+    {% endfor %}
+  </div>
+</section>
+{% elif report %}
+<form class="filters panel">
+  <label>Business date<input aria-label="Business date" name="date" type="date" value="{{ report.date }}" required></label>
+  <button>Show report</button>
+  <a href="/reports/daily-revenue">Today</a>
+  {% if not demo %}
+  {{ pin('Revenue · ' ~ report.date ~ ' IST · payments INR ' ~ report.payments_total ~ ' · refunds INR ' ~ report.refunds_total ~ ' · net INR ' ~ report.net_total) }}
+  {% endif %}
+</form>
+<div class="facts panel">
+  {% for label, value in [('Payments', report.payments_total), ('Refunds', report.refunds_total), ('Net revenue', report.net_total)] %}
+  <div>{{ label }}<strong>{{ money(value) }}</strong></div>
+  {% endfor %}
+</div>
+<section class="panel">
+  <div class="bar">
+    <h2>Settlements</h2>
+    <small>{{ report.payments_count }} payments · {{ report.refunds_count }} refunds</small>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>Settled · IST</th><th>Booking</th><th>Type</th><th>Payment</th><th>Amount</th></tr>
+      {% for row in entries %}
+      <tr data-go="/reservations/{{ row.rid }}">
+        <td>{{ row.moment }}</td>
+        <td><a href="/reservations/{{ row.rid }}">{{ row.booking_ref }}</a></td>
+        <td><span class="badge {{ 'SUCCESS' if row.kind == 'Payment' else 'WARNING' }}">{{ row.kind }}</span></td>
+        <td>{% if diagnostics_enabled %}<a href="/payments/{{ row.pid }}">#{{ row.pid }}</a>{% else %}#{{ row.pid }}{% endif %}</td>
+        <td>{{ money(row.amount) }} {% if diagnostics_enabled %}{{ pin(row.kind ~ ' · ' ~ row.booking_ref ~ ' · payment #' ~ row.pid ~ ' · INR ' ~ row.amount ~ ' · ' ~ row.moment ~ ' IST') }}{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">No successful settlements on this date.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
+{% endif %}

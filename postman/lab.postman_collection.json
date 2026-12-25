@@ -1,0 +1,1054 @@
+{
+  "info": {
+    "name": "LogTrail",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "success",
+      "description": "Run only with GATEWAY_MODE=success",
+      "item": [
+        {
+          "name": "Check database health",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": "Check database health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const day = 86400000;",
+                  "const future = n => new Date(Date.now() + n * day).toISOString().slice(0,10);",
+                  "pm.environment.set('arrival', future(75));",
+                  "pm.environment.set('departure', future(78));",
+                  "pm.environment.set('key', pm.variables.replaceIn('{{$guid}}'));",
+                  "['guestId','roomId','bookingId','paymentId'].forEach(k => pm.environment.unset(k));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check database health\", function () {",
+                  "    pm.expect(payload.status).to.equal('ok'); pm.expect(payload.database).to.equal('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Select a free room",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/rooms/availability?check_in={{arrival}}&check_out={{departure}}",
+            "description": "Select a free room"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Select a free room\", function () {",
+                  "    pm.expect(payload.rooms).to.be.an('array').and.not.empty;",
+                  "    pm.environment.set('roomId', payload.rooms[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create synthetic guest",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/guests",
+            "description": "Create synthetic guest",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\":\"Lab\",\"last_name\":\"Visitor\",\"email\":\"{{key}}@example.com\",\"phone\":\"7000000001\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create synthetic guest\", function () {",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('guestId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a pending stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Create a pending stay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"guest_id\":{{guestId}},\"room_id\":{{roomId}},\"check_in\":\"{{arrival}}\",\"check_out\":\"{{departure}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create a pending stay\", function () {",
+                  "    pm.expect(payload.status).to.equal('PENDING');",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('bookingId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject invalid dates",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Reject invalid dates",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"guest_id\":{{guestId}},\"room_id\":{{roomId}},\"check_in\":\"{{arrival}}\",\"check_out\":\"{{arrival}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Reject invalid dates\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('INVALID_DATES');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject missing fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Reject missing fields",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Reject missing fields\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('VALIDATION_ERROR');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown reservation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/9007199254740991",
+            "description": "Unknown reservation"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Unknown reservation\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('RESERVATION_NOT_FOUND');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject overlapping stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Reject overlapping stay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"guest_id\":{{guestId}},\"room_id\":{{roomId}},\"check_in\":\"{{arrival}}\",\"check_out\":\"{{departure}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Reject overlapping stay\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('ROOM_UNAVAILABLE');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pay the booking",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{key}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/payments",
+            "description": "Pay the booking"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Pay the booking\", function () {",
+                  "    pm.expect(payload.payment.status).to.equal('SUCCESS');",
+                  "    pm.environment.set('paymentId', payload.payment.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay returns the same payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{key}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/payments",
+            "description": "Replay returns the same payment"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Replay returns the same payment\", function () {",
+                  "    pm.expect(payload.payment.status).to.equal('SUCCESS');",
+                  "    pm.expect(String(payload.payment.id)).to.equal(String(pm.environment.get('paymentId')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check a single recorded payment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}",
+            "description": "Check a single recorded payment"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check a single recorded payment\", function () {",
+                  "    pm.expect(payload.payments).to.have.lengthOf(1);",
+                  "    pm.expect(payload.payments[0].status).to.equal('SUCCESS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel the paid stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/cancel",
+            "description": "Cancel the paid stay"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Cancel the paid stay\", function () {",
+                  "    pm.expect(payload.reservation.status).to.equal('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject second cancellation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/cancel",
+            "description": "Reject second cancellation"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Reject second cancellation\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('RESERVATION_NOT_CANCELLABLE');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check a single refund",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}",
+            "description": "Check a single refund"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check a single refund\", function () {",
+                  "    pm.expect(payload.refunds).to.have.lengthOf(1);",
+                  "    pm.expect(payload.refunds[0].status).to.equal('SUCCESS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "decline",
+      "description": "Run only with GATEWAY_MODE=decline",
+      "item": [
+        {
+          "name": "Check database health",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": "Check database health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const day = 86400000;",
+                  "const future = n => new Date(Date.now() + n * day).toISOString().slice(0,10);",
+                  "pm.environment.set('arrival', future(75));",
+                  "pm.environment.set('departure', future(78));",
+                  "pm.environment.set('key', pm.variables.replaceIn('{{$guid}}'));",
+                  "['guestId','roomId','bookingId','paymentId'].forEach(k => pm.environment.unset(k));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check database health\", function () {",
+                  "    pm.expect(payload.status).to.equal('ok'); pm.expect(payload.database).to.equal('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Select a free room",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/rooms/availability?check_in={{arrival}}&check_out={{departure}}",
+            "description": "Select a free room"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Select a free room\", function () {",
+                  "    pm.expect(payload.rooms).to.be.an('array').and.not.empty;",
+                  "    pm.environment.set('roomId', payload.rooms[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create synthetic guest",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/guests",
+            "description": "Create synthetic guest",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\":\"Lab\",\"last_name\":\"Visitor\",\"email\":\"{{key}}@example.com\",\"phone\":\"7000000001\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create synthetic guest\", function () {",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('guestId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a pending stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Create a pending stay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"guest_id\":{{guestId}},\"room_id\":{{roomId}},\"check_in\":\"{{arrival}}\",\"check_out\":\"{{departure}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create a pending stay\", function () {",
+                  "    pm.expect(payload.status).to.equal('PENDING');",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('bookingId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Declined payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{key}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/payments",
+            "description": "Declined payment"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Declined payment\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('PAYMENT_DECLINED');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check declined attempt",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}",
+            "description": "Check declined attempt"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check declined attempt\", function () {",
+                  "    pm.expect(payload.payments[0].status).to.equal('FAILED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "timeout_after_charge",
+      "description": "Run only with GATEWAY_MODE=timeout_after_charge",
+      "item": [
+        {
+          "name": "Check database health",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/health",
+            "description": "Check database health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const day = 86400000;",
+                  "const future = n => new Date(Date.now() + n * day).toISOString().slice(0,10);",
+                  "pm.environment.set('arrival', future(75));",
+                  "pm.environment.set('departure', future(78));",
+                  "pm.environment.set('key', pm.variables.replaceIn('{{$guid}}'));",
+                  "['guestId','roomId','bookingId','paymentId'].forEach(k => pm.environment.unset(k));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Check database health\", function () {",
+                  "    pm.expect(payload.status).to.equal('ok'); pm.expect(payload.database).to.equal('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Select a free room",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/rooms/availability?check_in={{arrival}}&check_out={{departure}}",
+            "description": "Select a free room"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Select a free room\", function () {",
+                  "    pm.expect(payload.rooms).to.be.an('array').and.not.empty;",
+                  "    pm.environment.set('roomId', payload.rooms[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create synthetic guest",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/guests",
+            "description": "Create synthetic guest",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"first_name\":\"Lab\",\"last_name\":\"Visitor\",\"email\":\"{{key}}@example.com\",\"phone\":\"7000000001\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create synthetic guest\", function () {",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('guestId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a pending stay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations",
+            "description": "Create a pending stay",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"guest_id\":{{guestId}},\"room_id\":{{roomId}},\"check_in\":\"{{arrival}}\",\"check_out\":\"{{departure}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Create a pending stay\", function () {",
+                  "    pm.expect(payload.status).to.equal('PENDING');",
+                  "    pm.expect(payload.id).to.be.above(0);",
+                  "    pm.environment.set('bookingId', payload.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway timeout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{key}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}/payments",
+            "description": "Gateway timeout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 504\", () => pm.response.to.have.status(504));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Gateway timeout\", function () {",
+                  "    pm.expect(payload.error.code).to.equal('GATEWAY_TIMEOUT');",
+                  "    pm.expect(payload.error.message).to.be.a('string').and.not.empty;",
+                  "    pm.expect(payload.request_id).to.equal(pm.variables.get('trace'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read the payment identifier",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reservations/{{bookingId}}",
+            "description": "Read the payment identifier"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Read the payment identifier\", function () {",
+                  "    pm.expect(payload.payments[0].status).to.equal('UNKNOWN');",
+                  "    pm.environment.set('paymentId',payload.payments[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Request-ID",
+                "value": "{{trace}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/payments/{{paymentId}}/verify",
+            "description": "Verify payment"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Request ID returned\", () => pm.expect(pm.response.headers.get('X-Request-ID')).to.equal(pm.variables.get('trace')));",
+                  "const payload = pm.response.json();",
+                  "pm.test(\"Verify payment\", function () {",
+                  "    pm.expect(payload.payment.status).to.equal('SUCCESS');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.variables.set('trace', pm.variables.replaceIn('{{$guid}}'));"
+        ]
+      }
+    }
+  ]
+}
+

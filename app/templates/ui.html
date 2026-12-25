@@ -1,0 +1,88 @@
+{% macro icon(name) -%}
+{% set paths={
+  'overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+  'reservations':'M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
+  'payments':'M3 5h18v14H3z M3 10h18M7 15h3',
+  'reports':'M4 20V4M4 20h17M8 16v-4m5 4V6m5 10V9',
+  'activity':'M2 12h5l3-8 4 16 3-8h5',
+  'logs':'M4 4h16v16H4z M8 9h8m-8 4h8m-8 4h5',
+  'traces':'M3 4h6v5H3z M15 15h6v5h-6z M6 9v8h9M9 6h9v5',
+  'investigations':'M3 6h7l2 3h9v11H3z M7 13h9m-9 3h6',
+  'plus':'M12 5v14M5 12h14',
+  'next':'M5 12h14m-6-6 6 6-6 6',
+  'right':'M9 6l6 6-6 6',
+  'search':'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6',
+  'refresh':'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
+  'menu':'M3 6h18M3 12h18M3 18h18',
+  'arrivals':'M13 4h7v16h-7M2 12h13m-5-5 5 5-5 5',
+  'departures':'M11 4H4v16h7m-3-8h14m-5-5 5 5-5 5',
+  'paid':'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
+  'net':'M5 4h14M5 9h14M6 4h4a5 5 0 0 1 0 10H6l8 7',
+  'close':'M6 6l12 12M6 18 18 6',
+  'copy':'M8 8h12v13H8zM4 16H3V3h12v1',
+  'pin':'M6 4h12v17l-6-4-6 4z',
+  'download':'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+  'filter':'M4 7h6m4 0h6M4 17h10m4 0h2M10 5h4v4h-4zM14 15h4v4h-4z',
+  'db':'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0'
+} %}
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{paths[name]}}"/></svg>
+{%- endmacro %}
+
+{% macro badge(state) %}
+<span class="badge {{state}}">{{ state|replace('_',' ')|title }}</span>
+{% endmacro %}
+
+{% macro options(items,value) %}
+{% for k,v in items %}<option value="{{k}}" {% if k|string==value|string %}selected{% endif %}>{{v}}</option>{% endfor %}
+{% endmacro %}
+
+{% macro pager() %}
+<div class="pager">
+  <span>Page {{offset}}</span>
+  {% if offset>1 %}<a href="?{{change(offset=offset-1)}}">Previous</a>{% endif %}
+  {% if more %}<a href="?{{change(offset=offset+1)}}">Next {{icon('right')}}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro pin(text) %}
+<button type="button" class="quiet mini" data-pin="{{text}}" aria-label="Save evidence" title="Save evidence">{{icon('pin')}}</button>
+{% endmacro %}
+
+{% macro money(value) %}
+₹{{"{:,.2f}".format(value)}}
+{% endmacro %}
+
+{% macro bookings() %}
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Booking ref</th>
+        <th>Guest</th>
+        <th>Room</th>
+        <th>Check-in</th>
+        <th>Check-out</th>
+        <th>Status</th>
+        <th class="num">Total</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in records %}
+      <tr data-go="/reservations/{{r.id}}">
+        <td><a class="ref" href="/reservations/{{r.id}}">{{r.booking_ref}}</a></td>
+        <td><div class="person"><b class="avatar c{{r.guest_id%5}}">{{r.first_name[0]}}{{r.last_name[0]}}</b>{{r.first_name}} {{r.last_name}}</div></td>
+        <td>{{r.room_number}}</td>
+        <td>{{r.check_in.strftime('%d %b %Y')}}</td>
+        <td>{{r.check_out.strftime('%d %b %Y')}}</td>
+        <td>{{badge(r.status)}}</td>
+        <td class="num">{{money(r.total_amount)}}</td>
+        <td>{{icon('right')}}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty">No bookings found. Try different filters.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

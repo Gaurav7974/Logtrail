@@ -1,0 +1,31 @@
+<div class="tabs">
+  {% for n in ['RCA-001', 'RCA-002', 'RCA-003'] %}
+  <a href="?case={{ n }}" {% if case == n %}aria-current="page"{% endif %}>{{ n }}</a>
+  {% endfor %}
+</div>
+<div class="casegrid" data-case="{{ case }}">
+  <section class="panel">
+    <div class="bar">
+      <h2>{{ case }}</h2>
+      <small id="saved">Local draft</small>
+    </div>
+    {% for section, fields in [
+      ('Intake', ['Reported complaint', 'Business impact', 'Environment', 'Request identifiers']),
+      ('Observations', ['Timeline', 'Observed evidence', 'Relevant log references', 'Relevant database evidence']),
+      ('Analysis', ['Confirmed facts', 'Hypotheses', 'Alternative explanations', 'Reproduction steps', 'Root cause']),
+      ('Follow-up', ['Workaround', 'Permanent fix', 'Escalation notes', 'Customer communication', 'Validation'])
+    ] %}
+    <details {% if loop.first %}open{% endif %}>
+      <summary>{{ section }}</summary>
+      {% for field in fields %}
+      <label>{{ field }}<textarea rows="3" name="{{ field }}"></textarea></label>
+      {% endfor %}
+    </details>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <div class="bar"><h2>Saved evidence</h2>{{ icon('pin') }}</div>
+    <div id="evidence"></div>
+    <p class="pad">Use the bookmark beside a booking, payment, log line or trace. Export a copy before clearing browser storage.</p>
+  </section>
+</div>

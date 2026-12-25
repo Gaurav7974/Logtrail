@@ -1,0 +1,95 @@
+{% if selected %}{% include 'account.html' %}{% endif %}
+{% if payment %}
+{% set p = payment %}
+<section class="panel">
+  <div class="bar">
+    <a href="/payments?rid={{ p.reservation_id }}">All attempts {{ icon('next') }}</a>
+    <a href="/traces?payment={{ p.id }}">Related traces {{ icon('next') }}</a>
+  </div>
+  <div class="facts">
+    <div>Amount<strong>{{ money(p.amount) }}</strong></div>
+    <div>Payment status<strong>{{ badge(p.status) }}</strong></div>
+    <div>Initiated · UTC<strong>{{ p.created_at }}</strong></div>
+    <div>Paid · UTC<strong>{{ p.paid_at or '—' }}</strong></div>
+    {{ pin('Payment #' ~ p.id ~ ' · ' ~ p.booking_ref ~ ' · ' ~ p.status ~ ' · INR ' ~ p.amount ~ ' · ' ~ p.created_at ~ ' UTC') }}
+  </div>
+</section>
+<div class="compare">
+  <section class="panel">
+    <div class="bar"><h2>Application records</h2></div>
+    <div class="entry">
+      <b>Payment #{{ p.id }}</b>
+      {{ pin("Payment #" ~ p.id ~ " · " ~ p.status ~ " · INR " ~ p.amount ~ " · " ~ p.gateway_txn_id) }}
+      <p>{{ p.gateway_txn_id or 'No gateway reference' }}</p>
+      <strong>{{ money(p.amount) }}</strong> {{ badge(p.status) }}
+    </div>
+    {% for r in refunds %}
+    <div class="entry">
+      <b>Refund #{{ r.id }}</b>
+      {{ pin('Refund #' ~ r.id ~ ' · ' ~ r.status ~ ' · INR ' ~ r.amount ~ ' · ' ~ r.processed_at ~ ' UTC') }}
+      <p>{{ r.gateway_refund_id or 'No gateway reference' }}</p>
+      {{ money(r.amount) }} {{ badge(r.status) }}
+      <p>{{ r.processed_at or '—' }} UTC</p>
+    </div>
+    {% else %}
+    <p class="empty">No refunds recorded.</p>
+    {% endfor %}
+  </section>
+  <section class="panel">
+    <div class="bar"><h2>Gateway ledger</h2></div>
+    {% for g in ledger %}
+    <div class="entry">
+      <b>{{ g.type|title }}</b>
+      {{ pin(g.type ~ ' · ' ~ g.gateway_ref ~ ' · ' ~ g.status ~ ' · INR ' ~ g.amount ~ ' · ' ~ g.created_at ~ ' UTC') }}
+      <p>{{ g.gateway_ref }}</p>
+      <strong>{{ money(g.amount) }}</strong> {{ badge(g.status) }}
+      <p>{{ g.created_at }} UTC</p>
+      <button class="text" data-copy="{{ g.gateway_ref }}">Copy gateway reference</button>
+    </div>
+    {% else %}
+    <p class="empty">No matching gateway references.</p>
+    {% endfor %}
+  </section>
+</div>
+{% else %}
+<section class="panel">
+  <div class="bar">
+    <h2>Payment attempts</h2>
+    {% if selected %}<a href="/payments">All bookings {{ icon('next') }}</a>{% endif %}
+  </div>
+  <form class="filters">
+    <select name="days" aria-label="Payment window">
+      {{ options([(0, 'All dates'), (7, 'Last 7 days'), (14, 'Last 14 days'), (30, 'Last 30 days')], days) }}
+    </select>
+    <input type="search" name="q" aria-label="Find payment" value="{{ q }}" placeholder="Payment ID, booking or gateway ref">
+    <select name="status" aria-label="Payment status">
+      {{ options([('', 'All outcomes'), ('SUCCESS', 'Success'), ('FAILED', 'Failed'), ('PENDING', 'Pending'), ('UNKNOWN', 'Unknown'), ('VOID_DUPLICATE', 'Void duplicate')], status) }}
+    </select>
+    {% if rid %}<input type="hidden" name="rid" value="{{ rid }}">{% endif %}
+    <button>{{ icon('search') }} Search</button>
+    <a href="/payments{% if rid %}?rid={{ rid }}{% endif %}">Clear</a>
+  </form>
+  <div class="scroll">
+    <table>
+      <tr>
+        <th>Payment</th><th>Booking</th><th>Initiated · UTC</th><th>Amount</th>
+        <th>Status</th><th>Gateway reference</th><th>Review</th>
+      </tr>
+      {% for p in records %}
+      <tr data-go="/payments/{{ p.id }}">
+        <td><a href="/payments/{{ p.id }}">#{{ p.id }}</a></td>
+        <td><a href="/reservations/{{ p.rid }}">{{ p.booking_ref }}</a></td>
+        <td>{{ p.created_at }}</td>
+        <td>{{ money(p.amount) }}</td>
+        <td>{{ badge(p.status) }}</td>
+        <td><code>{{ p.gateway_txn_id or '—' }}</code></td>
+        <td><a href="/payments/{{ p.id }}">Compare {{ icon('right') }}</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty">{{ 'No payment has been initiated for this booking.' if selected and not selected.payments else 'No attempts match these filters.' }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {{ pager() }}
+</section>
+{% endif %}

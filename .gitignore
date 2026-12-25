@@ -1,0 +1,17 @@
+.artifacts/
+.env
+.venv/
+logs/
+*.pyc
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+investigations/evidence/
+
+# Local planning and review notes
+/AGENTS.md
+/DESIGN.md
+/docs/HANDOFF.md
+/docs/REFACTOR_PLAN.md
+/docs/panel-audit.md
+.mypy_cache/

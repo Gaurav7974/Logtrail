@@ -1,0 +1,185 @@
+{% from 'ui.html' import icon, badge, options, pager, pin, money, bookings with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/static/sail.svg">
+  <title>{{ title }} · LogTrail</title>
+  <link rel="stylesheet" href="/static/desk.css">
+  <script defer src="/static/desk.js"></script>
+</head>
+<body>
+<a href="#main" class="skip">Skip navigation</a>
+<aside id="sidebar">
+  <a class="brand" href="/">
+    <svg viewBox="0 0 40 40" width="36" aria-hidden="true">
+      <path fill="#679aff" d="M3 26 21 3v23z"/>
+      <path fill="#78e4d6" d="M24 10 37 26H24z"/>
+      <path fill="white" d="M2 29h36l-7 7H10z"/>
+    </svg>
+    LogTrail
+  </a>
+  <nav>
+    {% for group, links in [
+      ('Workspace', [
+        ('overview', 'Overview', '/'),
+        ('reservations', 'Reservations', '/reservations'),
+        ('payments', 'Payments', '/payments'),
+        ('reports', 'Revenue', '/reports/daily-revenue')
+      ]),
+      ('Diagnostics', [
+        ('activity', 'API activity', '/activity'),
+        ('logs', 'Log explorer', '/logs'),
+        ('traces', 'Request traces', '/traces')
+      ]),
+      ('Casework', [
+        ('investigations', 'Investigations', '/investigations')
+      ])
+    ] %}
+      {% if diagnostics_enabled or group == 'Workspace' %}
+        <h2>{{ group }}</h2>
+        {% for key, label, url in links %}
+          {% if diagnostics_enabled or key != 'payments' %}
+            <a href="{{ url }}" {% if key == active %}aria-current="page"{% endif %}>{{ icon(key) }}{{ label }}</a>
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <div class="environment">
+    {{ icon('db') }}
+    <div>
+      <strong>{{ 'Read-only demo' if demo else 'Local workspace' }}</strong>
+      <small>MySQL · Synthetic data</small>
+    </div>
+  </div>
+</aside>
+<button id="shade" aria-label="Close navigation" hidden></button>
+<div class="workspace">
+  <header>
+    <button class="quiet mobile" id="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Navigation">{{ icon('menu') }}</button>
+    <button id="finder" class="finder">{{ icon('search') }} Search workspace <kbd>Ctrl K</kbd></button>
+    <button class="quiet" id="refresh" aria-label="Refresh page" title="Refresh page">{{ icon('refresh') }}</button>
+    <a class="health" href="/health" title="Check API and database"><i></i><span>Checking</span></a>
+  </header>
+  <main id="main">
+    <div class="heading">
+      <div>
+        <h1>{{ title }}</h1>
+        {% if not problem %}
+          <p>{{ {
+            'overview': 'Booking activity and payment performance',
+            'reservations': 'Find a guest, manage a stay or review its payment history',
+            'payments': 'Compare attempts, refunds and gateway settlement records',
+            'reports': 'Successful settlements by business date · IST',
+            'activity': 'Completed JSON API requests · UTC',
+            'logs': 'Structured application events · UTC',
+            'traces': 'Follow a request from receipt to response',
+            'investigations': 'Private worksheets saved in this browser'
+          }.get(active, '') }}</p>
+        {% endif %}
+      </div>
+      {% if not problem %}
+        <div class="actions">
+          {% if active == 'overview' %}
+            <form class="range">
+              {{ icon('reservations') }}
+              <select aria-label="Reporting window" name="days" onchange="this.form.submit()">
+                {{ options([(7, 'Last 7 days'), (14, 'Last 14 days'), (30, 'Last 30 days')], days) }}
+              </select>
+            </form>
+          {% endif %}
+          {% if active in ['overview', 'reservations'] and not demo and not b and rooms is not defined %}
+            <a class="primary" href="/reservations/new">{{ icon('plus') }} New booking</a>
+          {% elif b or rooms is defined %}
+            <a class="secondary" href="/reservations">All reservations</a>
+          {% elif payment %}
+            <a class="secondary" href="/payments">All payments</a>
+          {% elif active == 'investigations' %}
+            <button id="export">{{ icon('download') }} Export Markdown</button>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% if portfolio and active in ['activity', 'logs', 'traces', 'investigations'] %}
+    <p>Recorded simulation · <a href="/traces?rid=case-charge">Payment timeout</a> · <a href="/traces?rid=case-verify">Verification</a> · <a href="/payments/50001">Settlement</a></p>
+    {% endif %}
+    {% if problem %}
+      <section class="panel pad">
+        <h2>{{ problem }}</h2>
+        <p>{{ code }} · Request ID {{ trace }}</p>
+        <div class="actions recovery">
+          {% if not demo %}<a href="/traces?rid={{ trace }}">Inspect this request</a>{% endif %}
+          {% if request.path_params.reservation_id and code != 'RESERVATION_NOT_FOUND' %}
+            <a href="/reservations/{{ request.path_params.reservation_id }}">Review booking</a>
+          {% elif active == 'reservations' %}
+            <a href="/reservations/new">Check availability</a>
+          {% endif %}
+          <a href="/">Return to overview</a>
+        </div>
+      </section>
+    {% elif active == 'overview' %}
+      {% include 'overview.html' %}
+    {% elif active in ['reservations', 'reports'] %}
+      {% include 'stays.html' %}
+    {% elif active == 'payments' %}
+      {% include 'payments.html' %}
+    {% elif active == 'investigations' %}
+      {% include 'cases.html' %}
+    {% else %}
+      {% include 'events.html' %}
+    {% endif %}
+    <footer>
+      Page request ID <code>{{ trace }}</code>
+      <button class="mini quiet" data-copy="{{ trace }}" aria-label="Copy request ID">{{ icon('copy') }}</button>
+    </footer>
+  </main>
+</div>
+<dialog id="confirmation" aria-labelledby="confirmtitle">
+  <form method="dialog">
+    <h2 id="confirmtitle">Review action</h2>
+    <p id="confirmbody"></p>
+    <div class="actions recovery">
+      <button value="back" class="secondary" autofocus>Go back</button>
+      <button value="confirm" id="proceed">Confirm</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="searchbox">
+  <form action="/reservations">
+    <div class="bar">
+      <h2>Search workspace</h2>
+      <button type="button" data-close class="quiet" aria-label="Close">{{ icon('close') }}</button>
+    </div>
+    <label>Search in
+      <select id="scope">
+        {{ options([('/reservations', 'Reservations')] if not diagnostics_enabled else [('/reservations', 'Reservations'), ('/payments', 'Payments'), ('/activity', 'API activity'), ('/logs', 'Log explorer'), ('/traces', 'Request traces')], '') }}
+      </select>
+    </label>
+    <label>Search term
+      <input name="q" required autofocus placeholder="Reference, name or identifier">
+    </label>
+    <button>{{ icon('search') }} Search</button>
+  </form>
+</dialog>
+<dialog id="savebox">
+  <form>
+    <div class="bar">
+      <h2>Save evidence</h2>
+      <button type="button" data-close class="quiet" aria-label="Close">{{ icon('close') }}</button>
+    </div>
+    <p id="excerpt"></p>
+    <label>Worksheet
+      <select id="choice">
+        {% for n in range(1, 4) %}
+          <option>RCA-00{{ n }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button>Save to worksheet</button>
+  </form>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

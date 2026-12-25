@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main, refactor/simplify]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_password
+          MYSQL_DATABASE: harbor
+          MYSQL_USER: desk
+          MYSQL_PASSWORD: desk_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_ci_password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_PASSWORD: desk_ci_password
+      APP_MODE: lab
+      LOG_TARGET: file
+      GATEWAY_MODE: success
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt ruff==0.16.6
+      - name: Create the isolated test database
+        run: |
+          python - <<'PY'
+          import pymysql
+
+          conn = pymysql.connect(
+              host="127.0.0.1", port=3306, user="root", password="root_ci_password"
+          )
+          with conn.cursor() as cur:
+              cur.execute("CREATE DATABASE IF NOT EXISTS harbor_test")
+              cur.execute("GRANT ALL ON harbor_test.* TO 'desk'@'%'")
+          conn.commit()
+          conn.close()
+          PY
+      - run: ruff check . --ignore-noqa
+      - run: ruff format --check .
+      - run: python -m pytest -q
